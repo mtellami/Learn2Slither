@@ -6,7 +6,7 @@ from src.display import CELL_SIZE, Display
 
 class DisplayTests(unittest.TestCase):
     def test_board_window_has_readable_cell_dimensions(self):
-        self.assertEqual(CELL_SIZE, 64)
+        self.assertEqual(CELL_SIZE, 128)
 
     def make_display(self, step_by_step):
         display = Display.__new__(Display)
