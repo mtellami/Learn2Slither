@@ -5,7 +5,7 @@ import tkinter as tk
 from .game import HEIGHT, WIDTH
 from .vision import format_cross
 
-CELL_SIZE = 40
+CELL_SIZE = 64
 
 
 def show_vision(vision, action):
