@@ -1,9 +1,15 @@
 """Interpret the board as four rays and encode a Q-table state."""
 
-from .game import CELLS, DELTA, HEIGHT, WIDTH
+from typing import TypeAlias
+from typing import cast
+
+from .game import CELLS, DELTA, HEIGHT, WIDTH, Board, Cell
+
+Vision: TypeAlias = tuple[str, str, str, str]
 
 
-def _ray(head, delta):
+def _ray(head: Cell, delta: Cell) -> list[Cell]:
+    """List the visible cells from a head position toward a wall."""
     x, y = head
     dx, dy = delta
     cells = []
@@ -20,17 +26,20 @@ RAYS = {
 }
 
 
-def observe(board):
+def observe(board: Board) -> Vision:
     """Return the UP, LEFT, DOWN, RIGHT rays from the head to each wall."""
     visible = dict.fromkeys(board.snake[1:], "S")
     visible.update(dict.fromkeys(board.greens, "G"))
     visible.update(dict.fromkeys(board.reds, "R"))
     cell_at = visible.get
-    return tuple("".join(cell_at(cell, "0") for cell in ray) + "W"
-                 for ray in RAYS[board.snake[0]])
+    return cast(
+        Vision,
+        tuple("".join(cell_at(cell, "0") for cell in ray) + "W"
+              for ray in RAYS[board.snake[0]]),
+    )
 
 
-def encode(vision):
+def encode(vision: Vision) -> str:
     """Encode adjacent hazards, adjacent red, and nearest green bearings."""
     adjacent = "".join(ray[0] for ray in vision)
     danger = "".join("1" if cell in "WS" else "0" for cell in adjacent)
@@ -43,7 +52,8 @@ def encode(vision):
     return f"{danger}{red}:{bearing}"
 
 
-def format_cross(vision):
+def format_cross(vision: Vision) -> str:
+    """Format four rays as the terminal vision cross."""
     up, left, down, right = vision
     indent = " " * len(left)
     return "\n".join([

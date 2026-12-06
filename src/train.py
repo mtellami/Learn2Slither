@@ -2,6 +2,7 @@
 
 import argparse
 from concurrent.futures import ProcessPoolExecutor
+from collections.abc import Iterable
 from multiprocessing import get_context
 from pathlib import Path
 from statistics import median
@@ -16,7 +17,9 @@ RANK_SEEDS = range(10_000, 10_200)
 HOLDOUT_SEEDS = range(20_000, 20_200)
 
 
-def evaluate(agent, seeds):
+def evaluate(agent: Agent,
+             seeds: Iterable[int]) -> tuple[int, float, float, float, int]:
+    """Evaluate an agent and summarize success, length, duration, and caps."""
     results = [Session(agent, seed, learning=False).run() for seed in seeds]
     qualifying = [s.duration for s in results if s.final_length >= 10]
     return (
@@ -28,7 +31,8 @@ def evaluate(agent, seeds):
     )
 
 
-def train(seed, models, checkpoints):
+def train(seed: int, models: Path, checkpoints: tuple[int, ...]) -> None:
+    """Train one seeded run and save each requested checkpoint."""
     agent = Agent()
     milestones = checkpoints
     if seed == TRAIN_SEEDS[0]:
@@ -43,7 +47,8 @@ def train(seed, models, checkpoints):
         print(f"Seed {seed}: completed {checkpoint:,} sessions", flush=True)
 
 
-def run(models, jobs, training=True):
+def run(models: Path, jobs: int, training: bool = True) -> None:
+    """Train candidates, rank them, and write held-out results."""
     if training:
         with ProcessPoolExecutor(max_workers=jobs,
                                  mp_context=get_context("spawn")) as pool:
@@ -114,7 +119,8 @@ def run(models, jobs, training=True):
     (models / "RESULTS.md").write_text("\n".join(tables), encoding="utf-8")
 
 
-def main():
+def main() -> None:
+    """Parse training options and start candidate evaluation."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--models", type=Path, default=Path("models"))
     parser.add_argument("--jobs", type=int, default=len(TRAIN_SEEDS))

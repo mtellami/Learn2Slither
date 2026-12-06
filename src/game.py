@@ -1,12 +1,20 @@
 """Snake environment and reward rules."""
 
 from dataclasses import dataclass
+from random import Random
+from typing import Literal, TypeAlias
 
 WIDTH = 10
 HEIGHT = 10
-ACTIONS = ("UP", "LEFT", "DOWN", "RIGHT")
-DELTA = dict(zip(ACTIONS, ((0, -1), (-1, 0), (0, 1), (1, 0))))
-CELLS = tuple((x, y) for y in range(HEIGHT) for x in range(WIDTH))
+Cell: TypeAlias = tuple[int, int]
+Action: TypeAlias = Literal["UP", "LEFT", "DOWN", "RIGHT"]
+ACTIONS: tuple[Action, ...] = ("UP", "LEFT", "DOWN", "RIGHT")
+DELTA: dict[Action, Cell] = dict(
+    zip(ACTIONS, ((0, -1), (-1, 0), (0, 1), (1, 0)))
+)
+CELLS: tuple[Cell, ...] = tuple(
+    (x, y) for y in range(HEIGHT) for x in range(WIDTH)
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,8 +35,12 @@ RESULTS = {
 
 
 class Board:
-    def __init__(self, rng):
+    """Represent the grid, snake, apples, and game transitions."""
+
+    def __init__(self, rng: Random) -> None:
+        """Create a seeded board and contiguous length-three snake."""
         self.rng = rng
+        self.snake: list[Cell]
         if rng.randrange(2):
             x, y = rng.randrange(WIDTH - 2), rng.randrange(HEIGHT)
             self.snake = [(x + i, y) for i in range(3)]
@@ -37,27 +49,26 @@ class Board:
             self.snake = [(x, y + i) for i in range(3)]
         if rng.randrange(2):
             self.snake.reverse()
-        self.greens = set()
-        self.reds = set()
+        self.greens: set[Cell] = set()
+        self.reds: set[Cell] = set()
         self._fill_apples()
         self.steps = 0
         self.max_length = len(self.snake)
 
-    def _fill_apples(self):
+    def _fill_apples(self) -> None:
+        """Place missing apples in available unoccupied cells."""
         occupied = set(self.snake) | self.greens | self.reds
         for apples, count in ((self.greens, 2), (self.reds, 1)):
-            while len(apples) < count and len(occupied) < len(CELLS):
-                if len(occupied) * 2 < len(CELLS):
-                    cell = self.rng.choice(CELLS)
-                    while cell in occupied:
-                        cell = self.rng.choice(CELLS)
-                else:
-                    cell = self.rng.choice([c for c in CELLS
-                                            if c not in occupied])
+            while len(apples) < count:
+                free_cells = [cell for cell in CELLS if cell not in occupied]
+                if not free_cells:
+                    break
+                cell = self.rng.choice(free_cells)
                 apples.add(cell)
                 occupied.add(cell)
 
-    def step(self, action):
+    def step(self, action: Action) -> Result:
+        """Apply an action and return its reward and terminal status."""
         dx, dy = DELTA[action]
         hx, hy = self.snake[0]
         target = hx + dx, hy + dy

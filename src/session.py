@@ -2,36 +2,51 @@
 
 from dataclasses import dataclass
 import random
+from collections.abc import Callable
+from typing import TYPE_CHECKING
 
-from .game import ACTIONS, Board
+from .game import ACTIONS, Action, Board
 from .vision import encode, observe
+
+if TYPE_CHECKING:
+    from .agent import Agent
+
+VisionReporter = Callable[[tuple[str, str, str, str], Action], None]
 
 MOVE_CAP = 1000
 
 
 @dataclass(frozen=True, slots=True)
 class Summary:
+    """Store duration, lengths, and the reason a session ended."""
+
     duration: int
     final_length: int
     peak_length: int
     event: str
 
     @property
-    def capped(self):
+    def capped(self) -> bool:
         return self.event == "cap"
 
 
 class Session:
-    def __init__(self, agent, seed, index=0, learning=True):
+    """Connect board observations, agent actions, and Q updates."""
+
+    def __init__(
+        self, agent: Agent, seed: int, index: int = 0, learning: bool = True
+    ) -> None:
+        """Initialize a reproducible board and action stream."""
         self.agent = agent
         self.learning = learning
         self.board = Board(random.Random(f"{seed}:{index}:board"))
         self.action_rng = random.Random(f"{seed}:{index}:actions")
         self.vision = observe(self.board)
         self.state = encode(self.vision)
-        self.summary = None
+        self.summary: Summary | None = None
 
-    def advance(self, report_action=None):
+    def advance(self, report_action: VisionReporter | None = None) -> None:
+        """Apply one action and update the agent or finish the session."""
         index = self.agent.choose(self.state, self.action_rng, self.learning)
         action = ACTIONS[index]
         if report_action is not None:
@@ -49,13 +64,18 @@ class Session:
         if outcome.done or capped:
             if self.learning:
                 self.agent.finish_session()
-            self.summary = Summary(self.board.steps, len(self.board.snake),
-                                   self.board.max_length,
-                                   "cap" if capped else outcome.event)
+            self.summary = Summary(
+                self.board.steps,
+                len(self.board.snake),
+                self.board.max_length,
+                "cap" if capped else outcome.event,
+            )
         else:
+            assert next_state is not None
             self.state = next_state
 
-    def run(self):
+    def run(self) -> Summary:
+        """Run until game over or the move limit is reached."""
         while self.summary is None:
             self.advance()
         return self.summary

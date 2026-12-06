@@ -34,6 +34,7 @@ class AgentTests(unittest.TestCase):
             for index in range(10):
                 Session(agent, 101, index).run()
             agent.save(path)
+            self.assertNotIn("version", json.loads(path.read_text()))
             resumed = Agent.load(path)
             self.assertEqual(resumed.sessions, agent.sessions)
             self.assertEqual(resumed.epsilon, agent.epsilon)
@@ -49,11 +50,10 @@ class AgentTests(unittest.TestCase):
             self.assertEqual(actual.q, expected.q)
 
     def test_invalid_models_return_actionable_error(self):
-        good = {"version": 1, "alpha": 0.15, "gamma": 0.9, "epsilon": 0.05,
+        good = {"alpha": 0.15, "gamma": 0.9, "epsilon": 0.05,
                 "sessions": 5, "q": {STATE: [0, 1, 2, 3]}}
         invalid = [
             [],
-            {**good, "version": 2},
             {**good, "epsilon": 1.1},
             {**good, "alpha": "0.15"},
             {**good, "sessions": 1.5},
@@ -72,6 +72,35 @@ class AgentTests(unittest.TestCase):
                     self.assertEqual(status, 2)
                     self.assertIn(f"Could not load model {str(path)!r}",
                                   error.getvalue())
+
+    def test_ctrl_c_is_handled_and_requested_progress_is_saved(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "interrupted.json"
+            with patch("src.cli.Session.run", side_effect=KeyboardInterrupt):
+                with redirect_stdout(StringIO()), redirect_stderr(
+                    StringIO()
+                ) as error:
+                    status = main([
+                        "-visual", "off", "-sessions", "2", "-seed", "101",
+                        "-save", str(path),
+                    ])
+            self.assertEqual(status, 130)
+            self.assertIn("Interrupted by user.", error.getvalue())
+            self.assertEqual(Agent.load(path).sessions, 0)
+
+    def test_ctrl_c_from_gui_is_handled_without_traceback(self):
+        display = unittest.mock.Mock()
+        display.run.side_effect = KeyboardInterrupt
+        with patch("src.cli.graphical_display", return_value=display):
+            with redirect_stdout(StringIO()), redirect_stderr(
+                StringIO()
+            ) as error:
+                status = main([
+                    "-visual", "on", "-sessions", "1", "-seed", "101"
+                ])
+        self.assertEqual(status, 130)
+        self.assertIn("Interrupted by user.", error.getvalue())
+        self.assertNotIn("Traceback", error.getvalue())
 
     def test_dontlearn_greedy_ties_and_model_immutability(self):
         agent = Agent()
